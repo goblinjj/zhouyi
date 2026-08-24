@@ -213,18 +213,12 @@ const CLASH_MAP = {
     "辰": "戌", "戌": "辰", "巳": "亥", "亥": "巳"
 };
 
-// ── 十二长生（十干寄十二宫，阳干顺行、阴干逆行）──
-// 默认不展示。点月建 / 日辰 / 本卦某爻 / 变卦的变爻，即取该项的天干作主体
-// （月干 / 日干 / 该爻的纳甲天干），再看它落在其余各爻地支上是什么状态。
+// ── 十二长生（五行长生：四长生寅申巳亥，火土同宫，一律顺行）──
+// 默认不展示。点月建 / 日辰 / 本卦某爻 / 变卦的变爻，即取该项的五行作主体
+// （月支 / 日支 / 该爻纳甲地支的五行），再看它落在其余各爻地支上是什么状态。
 const BRANCH_ORDER = ["子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"];
 const TWELVE_STAGES = ["长生", "沐浴", "冠带", "临官", "帝旺", "衰", "病", "死", "墓", "绝", "胎", "养"];
-const STEM_CHANG_SHENG = {
-    "甲": { start: "亥", dir: 1 }, "乙": { start: "午", dir: -1 },
-    "丙": { start: "寅", dir: 1 }, "丁": { start: "酉", dir: -1 },
-    "戊": { start: "寅", dir: 1 }, "己": { start: "酉", dir: -1 },
-    "庚": { start: "巳", dir: 1 }, "辛": { start: "子", dir: -1 },
-    "壬": { start: "申", dir: 1 }, "癸": { start: "卯", dir: -1 }
-};
+const CHANG_SHENG_START = { "Wood": "亥", "Fire": "寅", "Earth": "寅", "Metal": "巳", "Water": "申" };
 const STAGE_CLASS = {
     "长生": "tag-cs-good", "冠带": "tag-cs-good", "临官": "tag-cs-good", "帝旺": "tag-cs-good",
     "病": "tag-cs-bad", "死": "tag-cs-bad", "墓": "tag-cs-bad", "绝": "tag-cs-bad"
@@ -233,26 +227,27 @@ const STAGE_CLASS = {
 // 日辰冲爻三态各自的角标配色
 const DAY_CLASH_CLASS = { "冲散": "tag-chongsan", "暗动": "tag-andong", "日破": "tag-ripo" };
 
-// 取某天干落在某地支上的十二长生位
-function getChangSheng(stem, branch) {
-    const rule = STEM_CHANG_SHENG[stem];
-    if (!rule || !branch) return "";
-    const steps = (BRANCH_ORDER.indexOf(branch) - BRANCH_ORDER.indexOf(rule.start)) * rule.dir;
-    return TWELVE_STAGES[((steps % 12) + 12) % 12];
+// 取某五行落在某地支上的十二长生位
+function getChangSheng(element, branch) {
+    const start = CHANG_SHENG_START[element];
+    if (!start || !branch) return "";
+    const offset = (BRANCH_ORDER.indexOf(branch) - BRANCH_ORDER.indexOf(start) + 12) % 12;
+    return TWELVE_STAGES[offset];
 }
 
 // 十二长生的主体（锚点）。null＝谁也没选中，不展示长生角标。
-// kind: 'month' | 'day' | 'primary' | 'varied'。爻锚点记下 index 与纳甲天干；
-// 月建/日辰的天干不存进来，每次现取，免得换城市或过日子后读到旧值。
+// kind: 'month' | 'day' | 'primary' | 'varied'。爻锚点记下 index 与五行；
+// 月建/日辰的五行不存进来，每次现取，免得换城市或过日子后读到旧值。
 let csAnchor = null;
 // 最近一次本卦/变卦爻表的渲染入参，切换主体时照原样重画一遍
 let lastBoardArgs = null;
 
-function csAnchorStem() {
+// 主体五行。月建、日辰取其地支的五行（六爻以月支、日支论旺衰）
+function csAnchorElement() {
     if (!csAnchor) return "";
-    if (csAnchor.kind === 'month') return currentMonthGanZhi.charAt(0);
-    if (csAnchor.kind === 'day') return currentDayGanZhi.charAt(0);
-    return csAnchor.stem;
+    if (csAnchor.kind === 'month') return GANZHI_ELEMENT[currentMonthBranch] || "";
+    if (csAnchor.kind === 'day') return GANZHI_ELEMENT[currentDayBranch] || "";
+    return csAnchor.element;
 }
 
 function isCsAnchor(kind, index) {
@@ -270,7 +265,7 @@ function setCsAnchor(next) {
 function csAnchorFromEl(el) {
     const kind = el.dataset.csKind;
     if (kind === 'month' || kind === 'day') return { kind };
-    return { kind, index: Number(el.dataset.csIndex), stem: el.dataset.csStem };
+    return { kind, index: Number(el.dataset.csIndex), element: el.dataset.csElement };
 }
 
 // ── 月令旺衰（以月建五行为准）──
@@ -301,7 +296,7 @@ let currentDayDate = "";
 
 // 卦象上方的月建/日辰对照条。只填内容，显隐跟随卦盘。
 // 旬空一项可点开日历，查换旬与出空填实之日；
-// 月建、日辰两项点中即以其天干作十二长生的主体
+// 月建、日辰两项点中即以其地支五行作十二长生的主体
 function renderBoardGanZhi() {
     if (!boardGanZhi) return;
     const items = [
@@ -314,8 +309,9 @@ function renderBoardGanZhi() {
             const cls = csKind
                 ? `bgz-clickable cs-clickable${isCsAnchor(csKind) ? ' cs-anchor' : ''}`
                 : 'bgz-clickable bgz-xunkong';
+            const csBranch = csKind === 'month' ? currentMonthBranch : currentDayBranch;
             const attrs = csKind
-                ? ` data-cs-kind="${csKind}" title="以${k}天干 ${v.charAt(0)} 为主体看十二长生"`
+                ? ` data-cs-kind="${csKind}" title="以${k} ${csBranch}${ELEMENT_CN[GANZHI_ELEMENT[csBranch]] || ''} 的五行为主体看十二长生"`
                 : ' title="查看旬空日历"';
             return `<span class="bgz-item ${cls}" role="button" tabindex="0"${attrs}><em>${k}</em>${tintGanZhi(v)}</span>`;
         })
@@ -838,14 +834,14 @@ function branchStateText(branch, element, isDynamic) {
     return text;
 }
 
-// 纳甲三角标：上沿=十二长生（主体天干落在本爻地支上的状态，没选主体时不出），
+// 纳甲三角标：上沿=十二长生（主体五行落在本爻地支上的状态，没选主体时不出），
 //             下沿=旬空 / 日辰冲爻（冲散·暗动·日破）/ 月破
 function buildBranchTags(element, branchText, isDynamic, csKind, index) {
     let html = '';
 
     // csKind 为空＝该盘不参与长生（互卦）；主体自己那一格也不挂角标
     if (csAnchor && csKind && !isCsAnchor(csKind, index)) {
-        const changSheng = getChangSheng(csAnchorStem(), branchText);
+        const changSheng = getChangSheng(csAnchorElement(), branchText);
         if (changSheng) {
             html += `<span class="bb-tag bb-cs ${STAGE_CLASS[changSheng] || 'tag-cs-flat'}">${changSheng}</span>`;
         }
@@ -874,17 +870,16 @@ function buildBranchTags(element, branchText, isDynamic, csKind, index) {
 
 // 六亲 / 纳甲 / 爻符 (/ 世应) 一格，本卦与变卦共用。
 // showTags：变卦只有动爻变出的那一爻参与生克，静爻位不挂角标。
-// csKind：非空则该纳甲格可点选为十二长生的主体（取其纳甲天干；互卦传 null，不参与）。
+// csKind：非空则该纳甲格可点选为十二长生的主体（取其五行；互卦传 null，不参与）。
 function buildGuaCell(chartData, index, symbol, isMoving, withShiYing, showTags, isDynamic, csKind) {
     const relText = REL_CN[chartData.relations[index]] || '';
     const branchText = BRANCH_CN[chartData.branches[index]] || '';
     const elText = ELEMENT_CN[chartData.elements[index]] || '';
     const tags = showTags ? buildBranchTags(chartData.elements[index], branchText, isDynamic, csKind, index) : '';
     const csCls = csKind ? ` cs-clickable${isCsAnchor(csKind, index) ? ' cs-anchor' : ''}` : '';
-    const stem = chartData.stems ? chartData.stems[index] : '';
     const csAttrs = csKind
         ? ` role="button" tabindex="0" data-cs-kind="${csKind}" data-cs-index="${index}"` +
-          ` data-cs-stem="${stem}" title="以本爻纳甲 ${stem}${branchText} 的天干为主体看十二长生"`
+          ` data-cs-element="${chartData.elements[index]}" title="以本爻 ${branchText}${elText} 的五行为主体看十二长生"`
         : '';
 
     let html = `<span class="bc-rel">${relText}</span>` +
@@ -1168,7 +1163,7 @@ function collectHexagramInfo() {
 
     const lineNames = ["初爻", "二爻", "三爻", "四爻", "五爻", "上爻"];
     info += `六爻详情（从初爻到上爻；方括号标注世应、动爻、旬空、月破，日辰冲爻的三态（冲散/暗动/日破），` +
-        `以及以日干为主体、按十干寄十二宫（阳干顺行、阴干逆行）落在本爻地支上的十二长生）：\n`;
+        `以及以日支五行为主体、按五行长生（火土同宫长生在寅，顺行）落在本爻地支上的十二长生）：\n`;
     info += `　　日辰冲爻取象：动爻或变爻被日辰冲＝冲散（其力涣散、事难聚合）；静爻得月令旺相而被日辰冲＝暗动（暗中发动、力仍在）；静爻月令休囚死而被日辰冲＝日破（真破，主落空）。\n`;
 
     for (let i = 0; i < 6; i++) {
@@ -1181,8 +1176,8 @@ function collectHexagramInfo() {
         const shiYing = primaryChart.palace.shi === (i + 1) ? " [世]" : (primaryChart.palace.ying === (i + 1) ? " [应]" : "");
 
         const stateTags = branchStateText(branch, primaryChart.elements[i], isMoving);
-        const cs = getChangSheng(currentDayGanZhi.charAt(0), branch);
-        const csTag = cs ? ` [日干${cs}]` : '';
+        const cs = getChangSheng(GANZHI_ELEMENT[currentDayBranch], branch);
+        const csTag = cs ? ` [日辰${cs}]` : '';
 
         info += `${lineNames[i]}：${beast} ${rel} ${branch}${element}${shiYing}${movingText}${stateTags}${csTag}\n`;
     }
@@ -1197,8 +1192,8 @@ function collectHexagramInfo() {
             const rel = REL_CN[variedChart.relations[i]] || '';
             const branch = BRANCH_CN[variedChart.branches[i]] || '';
             const element = ELEMENT_CN[variedChart.elements[i]] || '';
-            const cs = getChangSheng(currentDayGanZhi.charAt(0), branch);
-            info += `  ${lineNames[i]}变出：${rel} ${branch}${element}${branchStateText(branch, variedChart.elements[i], true)}${cs ? ` [日干${cs}]` : ''}\n`;
+            const cs = getChangSheng(GANZHI_ELEMENT[currentDayBranch], branch);
+            info += `  ${lineNames[i]}变出：${rel} ${branch}${element}${branchStateText(branch, variedChart.elements[i], true)}${cs ? ` [日辰${cs}]` : ''}\n`;
         }
 
         // 互卦：本卦下卦取 2、3、4 爻，上卦取 3、4、5 爻
