@@ -371,28 +371,55 @@ button:disabled {
 
 /* 干支值由 .wx-* 逐字着色，此处只保留未识别字符的兜底墨色 */
 
-/* 旬空可点开日历，月建/日辰可点选为十二长生的主体 */
-.bgz-item.bgz-clickable {
+/* 旬空整项可点开日历；月建/日辰则拆成两个点击区：
+   「月建」「日辰」二字换干支（.bgz-edit），后面的干支点选长生主体（.bgz-gz） */
+.bgz-item.bgz-clickable,
+.bgz-gz.bgz-clickable {
     cursor: pointer;
     border-bottom: 1px dashed var(--border-color);
     padding-bottom: 1px;
 }
 
 .bgz-item.bgz-clickable:hover,
-.bgz-item.bgz-clickable:focus-visible {
+.bgz-item.bgz-clickable:focus-visible,
+.bgz-gz.bgz-clickable:hover,
+.bgz-gz.bgz-clickable:focus-visible {
     border-bottom-color: var(--accent-gold);
     outline: none;
 }
 
+/* 「月建」「日辰」二字是换干支的入口，点线虚下划线与干支的虚线区分开 */
+.bgz-edit {
+    cursor: pointer;
+    border-bottom: 1px dotted var(--border-color);
+    padding-bottom: 1px;
+    transition: color 0.2s;
+}
+
+.bgz-edit:hover,
+.bgz-edit:focus-visible {
+    color: var(--accent-color);
+    border-bottom-color: var(--accent-gold);
+    outline: none;
+}
+
+/* 已自定义（非当下真实干支）的标记 */
+.bgz-custom-mark {
+    font-style: normal;
+    color: var(--accent-gold);
+    margin-left: 2px;
+    font-size: 0.9em;
+}
+
 /* 当前选中的十二长生主体：对照条项与纳甲格共用这身金色高亮 */
-.bgz-item.cs-anchor,
+.bgz-gz.cs-anchor,
 .bc-branch.cs-anchor {
     background: rgba(184, 134, 11, 0.14);
     box-shadow: 0 0 0 1px var(--accent-gold);
     border-radius: 2px;
 }
 
-.bgz-item.cs-anchor {
+.bgz-gz.cs-anchor {
     border-bottom-color: var(--accent-gold);
 }
 
@@ -1350,6 +1377,63 @@ button:disabled {
     background: linear-gradient(135deg, #c99b1e 0%, var(--accent-gold) 100%);
 }
 
+/* 手动排盘时可自定义月建/日辰，默认填当下的干支 */
+.manual-ganzhi-row {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 24px;
+    margin: 0 auto 14px;
+    padding-top: 12px;
+    border-top: 1px dashed var(--border-light);
+}
+
+.manual-gz-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.manual-gz-item em {
+    font-style: normal;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    letter-spacing: 0.12em;
+}
+
+/* 全局 button 是红底渐变大按钮，这里逐项清掉，做成一枚素底的干支牌 */
+.manual-gz-btn {
+    font: inherit;
+    font-size: 1.02em;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    padding: 2px 10px;
+    min-width: 3.4em;
+    cursor: pointer;
+    color: var(--text-color);
+    background: var(--bg-paper);
+    border: 1px solid var(--border-color);
+    border-radius: 2px;
+    box-shadow: none;
+    transition: border-color 0.2s;
+}
+
+.manual-gz-btn:hover,
+.manual-gz-btn:focus-visible {
+    background: var(--bg-paper);
+    box-shadow: none;
+    transform: none;
+    border-color: var(--accent-gold);
+    outline: none;
+}
+
+.manual-gz-btn.is-custom {
+    border-color: var(--accent-gold);
+    background: rgba(184, 134, 11, 0.1);
+}
+
 #manual-submit-btn {
     display: block;
     margin: 0 auto;
@@ -1891,5 +1975,126 @@ button:disabled {
 
     .xk-nav {
         flex-wrap: wrap;
+    }
+}
+
+/* ── 干支选择器（更换月建 / 日辰）───────────────────────── */
+
+.gz-picker {
+    display: none;
+    position: fixed;
+    z-index: 1200;
+    padding: 12px 14px 10px;
+    background: var(--bg-paper);
+    border: 1px solid var(--border-color);
+    border-radius: 3px;
+    box-shadow: 0 6px 22px var(--shadow-color);
+    max-width: calc(100vw - 16px);
+}
+
+.gz-picker-head {
+    font-family: 'Ma Shan Zheng', cursive;
+    font-size: 1.15em;
+    color: var(--accent-color);
+    text-align: center;
+    letter-spacing: 0.12em;
+    margin-bottom: 8px;
+}
+
+.gz-row {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 6px;
+}
+
+/* 天干与地支分两行，中间一道细线断开，免得看成一串 */
+.gz-row-branch {
+    padding-top: 8px;
+    border-top: 1px dashed var(--border-light);
+}
+
+/* 全局 button 的红底渐变在这里会盖掉五行字色，逐项清干净 */
+.gz-cell {
+    font: inherit;
+    font-size: 1.02em;
+    font-weight: 600;
+    line-height: 1;
+    width: 2em;
+    padding: 6px 0;
+    cursor: pointer;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    box-shadow: none;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.gz-cell:hover,
+.gz-cell:focus-visible {
+    background: rgba(184, 134, 11, 0.12);
+    border-color: var(--border-color);
+    box-shadow: none;
+    transform: none;
+    outline: none;
+}
+
+.gz-cell.gz-sel {
+    background: rgba(184, 134, 11, 0.18);
+    border-color: var(--accent-gold);
+}
+
+/* 阴阳与已选天干不合的地支：六十甲子里没有这一组 */
+.gz-cell:disabled {
+    opacity: 0.28;
+    cursor: not-allowed;
+    background: transparent;
+    border-color: transparent;
+}
+
+.gz-picker-foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 14px;
+    margin-top: 4px;
+}
+
+.gz-foot-btn {
+    font: inherit;
+    font-size: 0.82em;
+    letter-spacing: 0.06em;
+    padding: 2px 0;
+    cursor: pointer;
+    color: var(--text-muted);
+    background: none;
+    border: none;
+    border-bottom: 1px dashed var(--border-color);
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.gz-foot-btn:hover,
+.gz-foot-btn:focus-visible {
+    background: none;
+    box-shadow: none;
+    transform: none;
+    color: var(--accent-color);
+    border-bottom-color: var(--accent-gold);
+    outline: none;
+}
+
+@media (max-width: 480px) {
+    .gz-picker {
+        padding: 10px 8px 8px;
+    }
+
+    .gz-cell {
+        width: 1.8em;
+        font-size: 0.95em;
+    }
+
+    .gz-row {
+        gap: 2px;
     }
 }

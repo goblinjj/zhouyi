@@ -3,6 +3,7 @@ import { PALACE_ELEMENTS, BRANCH_ELEMENTS, BRANCH_CN, GANZHI_ELEMENT, tintGanZhi
 import { Solar } from 'lunar-javascript';
 import { Takashima } from './modules/takashima.js';
 import { openXunKongCalendar } from './modules/xunkong-calendar.js';
+import { openGanZhiPicker, closeGanZhiPicker, isGanZhiPickerOpen } from './modules/ganzhi-picker.js';
 import { calcTrueSolarTime, calcTrueSolarTimeOffset, calcSunriseSunset, calcUnequalShichen, findShichen, calcHourGanZhi } from '@shared/true-solar-time';
 import { CITIES } from '@shared/cities';
 
@@ -102,16 +103,17 @@ function initCitySelector() {
 
 function refreshDate() {
     const dateData = initDate();
-    const dayGan = dateData.dayStem;
-    currentDayStem = STEM_MAP[dayGan] || "Jia";
-    currentXunKong = dateData.xunKong || "";
-    currentDayBranch = dateData.dayBranch || "";
-    currentMonthBranch = dateData.monthBranch || "";
-    currentMonthGanZhi = dateData.monthGanZhi || "";
-    currentDayGanZhi = dateData.dayGanZhi || "";
+    baseGanZhi = {
+        monthGanZhi: dateData.monthGanZhi || "",
+        monthBranch: dateData.monthBranch || "",
+        dayGanZhi: dateData.dayGanZhi || "",
+        dayBranch: dateData.dayBranch || "",
+        dayStem: STEM_MAP[dateData.dayStem] || "Jia",
+        xunKong: dateData.xunKong || "",
+        dayDate: dateData.dayDate || ""
+    };
     currentGanZhiText = dateData.ganZhiText || "";
-    currentDayDate = dateData.dayDate || "";
-    renderBoardGanZhi();
+    applyGanZhiOverride();
 }
 
 function initDate() {
@@ -294,9 +296,98 @@ let currentGanZhiText = "";
 // 日柱所属的公历日（YYYY-MM-DD），旬空日历用它定位当前格
 let currentDayDate = "";
 
+// ── 月建 / 日辰 自定义 ──
+// 起卦默认取当下的干支，但按他人报的时辰补排、验旧卦都要能改。
+// 只覆盖月建、日辰两项：顶部那栏公历/农历与四柱仍是真实的起卦时间，不受影响。
+// baseGanZhi 是未覆盖前的原值（起卦时来自 initDate，看历史卦时来自记录），
+// 覆盖项撤销后要能原样退回，故与 current* 分开存。
+let ganZhiOverride = { month: null, day: null };
+let baseGanZhi = {
+    monthGanZhi: "", monthBranch: "", dayGanZhi: "", dayBranch: "",
+    dayStem: "Jia", xunKong: "", dayDate: ""
+};
+
+const STEM_ORDER = ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"];
+
+// 旬空由日干支直接推：日支比日干在六十甲子里多走的那两位地支即空亡。
+// 甲子日 (0,0) → 戌亥，甲戌日 (0,10) → 申酉
+function xunKongOf(dayGanZhi) {
+    const g = STEM_ORDER.indexOf(dayGanZhi.charAt(0));
+    const z = BRANCH_ORDER.indexOf(dayGanZhi.charAt(1));
+    if (g < 0 || z < 0) return "";
+    const first = (z - g + 10) % 12;
+    return BRANCH_ORDER[first] + BRANCH_ORDER[(first + 1) % 12];
+}
+
+// 自定义日辰后旬空日历仍需一个真实公历日作锚点。日干支六十日一轮，
+// 在原日期前后 30 天内必有且仅有一天与之相符，取最近的那个
+function nearestDateOfDayGanZhi(baseDateStr, dayGanZhi) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(baseDateStr || '');
+    const base = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date();
+    const pad = n => String(n).padStart(2, '0');
+    for (let off = 0; off <= 30; off++) {
+        for (const delta of (off === 0 ? [0] : [off, -off])) {
+            const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + delta, 12, 0, 0);
+            if (Solar.fromDate(d).getLunar().getDayInGanZhi() === dayGanZhi) {
+                return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+            }
+        }
+    }
+    return '';
+}
+
+// 把 baseGanZhi 叠上自定义项写回 current*。日辰一改，日干（六兽）、旬空、
+// 旬空日历的锚点日都得跟着换，缺一项盘面就会自相矛盾。
+function applyGanZhiOverride() {
+    currentMonthGanZhi = ganZhiOverride.month || baseGanZhi.monthGanZhi;
+    currentMonthBranch = currentMonthGanZhi.substring(1) || baseGanZhi.monthBranch;
+
+    if (ganZhiOverride.day) {
+        currentDayGanZhi = ganZhiOverride.day;
+        currentDayStem = STEM_MAP[currentDayGanZhi.charAt(0)] || "Jia";
+        currentXunKong = xunKongOf(currentDayGanZhi);
+        currentDayDate = nearestDateOfDayGanZhi(baseGanZhi.dayDate, currentDayGanZhi) || baseGanZhi.dayDate;
+    } else {
+        currentDayGanZhi = baseGanZhi.dayGanZhi;
+        currentDayStem = baseGanZhi.dayStem;
+        currentXunKong = baseGanZhi.xunKong;
+        currentDayDate = baseGanZhi.dayDate;
+    }
+    currentDayBranch = currentDayGanZhi.substring(1) || baseGanZhi.dayBranch;
+
+    renderBoardGanZhi();
+    syncManualGanZhiRow();
+}
+
+// 改月建牵动月破与月令旺衰，改日辰还牵动六兽与日辰冲爻三态。
+// 六兽是 divination.chart() 按日干起的，只重画爻表不够，须把整卦重排一遍。
+function setGanZhiOverride(kind, value) {
+    ganZhiOverride[kind] = value;
+    applyGanZhiOverride();
+    if (castingStep === 6 && divination.castResult && divination.castResult.length === 6) {
+        renderResult._skipSave = true;
+        renderResult(divination.castResult);
+        renderResult._skipSave = false;
+    }
+}
+
+// 对照条的「月建」「日辰」二字、手动排盘面板里的干支按钮，共用这个入口
+function openGanZhiEditor(el) {
+    const kind = el.dataset.gzKind;
+    if (kind !== 'month' && kind !== 'day') return;
+    openGanZhiPicker({
+        anchorEl: el,
+        label: kind === 'month' ? '月建' : '日辰',
+        value: kind === 'month' ? currentMonthGanZhi : currentDayGanZhi,
+        onPick: (gz) => setGanZhiOverride(kind, gz),
+        onReset: () => setGanZhiOverride(kind, null)
+    });
+}
+
 // 卦象上方的月建/日辰对照条。只填内容，显隐跟随卦盘。
-// 旬空一项可点开日历，查换旬与出空填实之日；
-// 月建、日辰两项点中即以其地支五行作十二长生的主体
+// 旬空一项整体可点，开日历查换旬与出空填实之日；
+// 月建、日辰两项分成两个点击区：「月建」「日辰」二字点开干支选择器换值，
+// 后面的干支本身点中才是以其地支五行作十二长生的主体。
 function renderBoardGanZhi() {
     if (!boardGanZhi) return;
     const items = [
@@ -306,23 +397,30 @@ function renderBoardGanZhi() {
     ].filter(([, v]) => v);
     boardGanZhi.innerHTML = items
         .map(([k, v, csKind]) => {
-            const cls = csKind
-                ? `bgz-clickable cs-clickable${isCsAnchor(csKind) ? ' cs-anchor' : ''}`
-                : 'bgz-clickable bgz-xunkong';
+            if (!csKind) {
+                return `<span class="bgz-item bgz-clickable bgz-xunkong" role="button" tabindex="0"` +
+                    ` title="查看旬空日历"><em>${k}</em>${tintGanZhi(v)}</span>`;
+            }
             const csBranch = csKind === 'month' ? currentMonthBranch : currentDayBranch;
-            const attrs = csKind
-                ? ` data-cs-kind="${csKind}" title="以${k} ${csBranch}${ELEMENT_CN[GANZHI_ELEMENT[csBranch]] || ''} 的五行为主体看十二长生"`
-                : ' title="查看旬空日历"';
-            return `<span class="bgz-item ${cls}" role="button" tabindex="0"${attrs}><em>${k}</em>${tintGanZhi(v)}</span>`;
+            const csTitle = `以${k} ${csBranch}${ELEMENT_CN[GANZHI_ELEMENT[csBranch]] || ''} 的五行为主体看十二长生`;
+            const custom = !!ganZhiOverride[csKind];
+            return `<span class="bgz-item${custom ? ' bgz-custom' : ''}">` +
+                `<em class="bgz-edit" role="button" tabindex="0" data-gz-kind="${csKind}"` +
+                ` title="点此更换${k}干支">${k}</em>` +
+                `<span class="bgz-gz bgz-clickable cs-clickable${isCsAnchor(csKind) ? ' cs-anchor' : ''}"` +
+                ` role="button" tabindex="0" data-cs-kind="${csKind}" title="${csTitle}">${tintGanZhi(v)}</span>` +
+                (custom ? '<i class="bgz-custom-mark" title="已自定义，非当下干支">*</i>' : '') +
+                '</span>';
         })
         .join('');
 }
 
 // 事件委托：对照条与爻表每次刷新都会重建，绑在容器上避免重复挂监听
-const CLICKABLE_SELECTOR = '.bgz-clickable, .cs-clickable, .hex-name-clickable';
+const CLICKABLE_SELECTOR = '.bgz-edit, .bgz-clickable, .cs-clickable, .hex-name-clickable';
 
 function activateClickable(el) {
-    if (el.classList.contains('bgz-xunkong')) openXunKongCalendar(currentDayDate);
+    if (el.classList.contains('bgz-edit')) openGanZhiEditor(el);
+    else if (el.classList.contains('bgz-xunkong')) openXunKongCalendar(currentDayDate);
     else if (el.classList.contains('hex-name-clickable')) showHexDetailModal(el.dataset.hexCode);
     else setCsAnchor(csAnchorFromEl(el));
 }
@@ -341,9 +439,11 @@ function activateClickable(el) {
     });
 });
 
-// Esc 退出长生主体。两个弹窗自带 Esc 关闭，开着时让给它们
+// Esc 退出长生主体。干支选择器与两个弹窗开着时先让给它们
 document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || !csAnchor) return;
+    if (e.key !== 'Escape') return;
+    if (isGanZhiPickerOpen()) { closeGanZhiPicker(); return; }
+    if (!csAnchor) return;
     const openModal = ['takashima-modal', 'xunkong-modal']
         .some(id => document.getElementById(id)?.style.display === 'block');
     if (!openModal) setCsAnchor(null);
@@ -394,10 +494,28 @@ manualInputPanel.addEventListener('change', (e) => {
     if (!manualInputPanel.querySelector('.manual-row-missing')) manualHint.style.display = 'none';
 });
 
+// 手动排盘面板里的月建/日辰按钮：默认是当下的干支，点开同一个选择器可改
+manualInputPanel.addEventListener('click', (e) => {
+    const btn = e.target.closest('.manual-gz-btn');
+    if (btn) openGanZhiEditor(btn);
+});
+
+function syncManualGanZhiRow() {
+    if (!manualInputPanel) return;
+    manualInputPanel.querySelectorAll('.manual-gz-btn').forEach(btn => {
+        const kind = btn.dataset.gzKind;
+        const gz = kind === 'month' ? currentMonthGanZhi : currentDayGanZhi;
+        btn.innerHTML = gz ? tintGanZhi(gz) : '——';
+        btn.classList.toggle('is-custom', !!ganZhiOverride[kind]);
+    });
+}
+
 window.startCasting = () => {
     castingStep = 0;
     csAnchor = null;
     lastBoardArgs = null;
+    ganZhiOverride = { month: null, day: null };
+    closeGanZhiPicker();
     refreshDate();
     divination.reset();
     resetManualPanel();
@@ -1410,7 +1528,10 @@ function saveToHistory(raw, primaryName, variedName) {
         monthGanZhi: currentMonthGanZhi,
         dayGanZhi: currentDayGanZhi,
         dayDate: currentDayDate,
-        xunKong: currentXunKong
+        xunKong: currentXunKong,
+        // 起卦时若改过月建/日辰，把改动本身也存下：ganZhiDate 里仍是真实起卦时刻，
+        // 回看时才能既标出「已自定义」，又能还原回当时真正的干支
+        ganZhiOverride: { ...ganZhiOverride }
     };
 
     history.unshift(record);
@@ -1496,19 +1617,33 @@ function restoreFromHistory(record) {
     // 就切，会偏一个月），而 ganZhiDate 一直用按交节时刻的 bazi.getMonth()。对照带与日/月破
     // 必须同源，否则交节日的旧卦会出现"月建乙未、却按申画月破"的自相矛盾。
     const gz = record.ganZhiDate || '';
-    currentMonthGanZhi = record.monthGanZhi || (gz.match(/(\S{2})月/) || [])[1] || '';
-    currentDayGanZhi = record.dayGanZhi || (gz.match(/(\S{2})日/) || [])[1] || '';
+    // ganZhiDate 一直是真实起卦时刻，故它才是原值；record.monthGanZhi / dayGanZhi
+    // 存的是当时最终生效的值（起卦时改过就是改后的），改动另由 ganZhiOverride 带回来。
+    const realMonthGanZhi = (gz.match(/(\S{2})月/) || [])[1] || record.monthGanZhi || '';
+    const realDayGanZhi = (gz.match(/(\S{2})日/) || [])[1] || record.dayGanZhi || '';
 
-    if (record.dayStem) currentDayStem = record.dayStem;
-    if (record.xunKong) currentXunKong = record.xunKong;
-    currentDayBranch = currentDayGanZhi.substring(1) || record.dayBranch || '';
-    currentMonthBranch = currentMonthGanZhi.substring(1) || record.monthBranch || '';
-    currentDayDate = record.dayDate || resolveDayDate(record.date, currentDayGanZhi);
-    renderBoardGanZhi();
+    closeGanZhiPicker();
+    baseGanZhi = {
+        monthGanZhi: realMonthGanZhi,
+        monthBranch: realMonthGanZhi.substring(1) || record.monthBranch || '',
+        dayGanZhi: realDayGanZhi,
+        dayBranch: realDayGanZhi.substring(1) || record.dayBranch || '',
+        dayStem: STEM_MAP[realDayGanZhi.charAt(0)] || record.dayStem || 'Jia',
+        xunKong: realDayGanZhi ? xunKongOf(realDayGanZhi) : (record.xunKong || ''),
+        dayDate: resolveDayDate(record.date, realDayGanZhi) || record.dayDate || ''
+    };
+    ganZhiOverride = {
+        month: (record.ganZhiOverride && record.ganZhiOverride.month) || null,
+        day: (record.ganZhiOverride && record.ganZhiOverride.day) || null
+    };
+    currentGanZhiText = gz;
+    applyGanZhiOverride();
 
     // Update date display to history record time
     if (record.date && record.ganZhiDate) {
-        const xkText = record.xunKong || '';
+        // 顶部整行都是真实起卦时刻的口径，空亡须跟着 ganZhiDate 的日柱走；
+        // record.xunKong 存的是生效值，改过日辰时会与同一行的日柱对不上
+        const xkText = baseGanZhi.xunKong || record.xunKong || '';
         dateInfo.innerHTML = `${record.date}<br>${record.ganZhiDate}<br><span class="xunkong-info">空亡: ${xkText}</span>`;
     }
 
