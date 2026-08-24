@@ -41,6 +41,19 @@ export const NA_JIA_TABLE = {
     "110": { inner: ["Si", "Mao", "Chou"], outer: ["Hai", "You", "Wei"] }  // Dui
 };
 
+// 八卦纳干（十二长生按十干寄十二宫取，需要每爻的天干）。
+// 乾坤内外异干（乾内甲外壬、坤内乙外癸），六子卦内外同干。
+export const NA_GAN_TABLE = {
+    "111": { inner: "甲", outer: "壬" }, // 乾
+    "000": { inner: "乙", outer: "癸" }, // 坤
+    "100": { inner: "庚", outer: "庚" }, // 震
+    "011": { inner: "辛", outer: "辛" }, // 巽
+    "010": { inner: "戊", outer: "戊" }, // 坎
+    "101": { inner: "己", outer: "己" }, // 离
+    "001": { inner: "丙", outer: "丙" }, // 艮
+    "110": { inner: "丁", outer: "丁" }  // 兑
+};
+
 export const TRIGRAM_PALACE_MAP = {
     "111": "Qian", "110": "Dui", "101": "Li", "100": "Zhen",
     "011": "Xun", "010": "Kan", "001": "Gen", "000": "Kun"

@@ -1,4 +1,4 @@
-import { PALACE_ELEMENTS, BRANCH_ELEMENTS, NA_JIA_TABLE, TRIGRAM_PALACE_MAP, HEXAGRAM_NAMES } from '../data/constants.js';
+import { PALACE_ELEMENTS, BRANCH_ELEMENTS, NA_JIA_TABLE, NA_GAN_TABLE, TRIGRAM_PALACE_MAP, HEXAGRAM_NAMES } from '../data/constants.js';
 
 export class Divination {
     constructor() {
@@ -187,6 +187,11 @@ export class Divination {
         const upperStems = NA_JIA_TABLE[upperBin].outer;
 
         const allBranches = [...lowerStems, ...upperStems];
+        // 纳甲天干：内卦三爻同干、外卦三爻同干
+        const allStems = [
+            ...Array(3).fill(NA_GAN_TABLE[lowerBin].inner),
+            ...Array(3).fill(NA_GAN_TABLE[upperBin].outer)
+        ];
 
         const sixRelations = allBranches.map(branch => {
             const branchEl = BRANCH_ELEMENTS[branch];
@@ -232,6 +237,7 @@ export class Divination {
             name: hexName,
             palace: palaceInfo,
             branches: allBranches,
+            stems: allStems,
             elements: allBranches.map(b => BRANCH_ELEMENTS[b]),
             relations: sixRelations,
             sixBeasts: sixBeasts,
