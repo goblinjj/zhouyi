@@ -18,8 +18,6 @@ const hexBoard = document.getElementById('hex-board');
 const boardLines = hexBoard.querySelector('.board-lines');
 const boardTitlePrimary = hexBoard.querySelector('.board-title-primary');
 const boardTitleVaried = hexBoard.querySelector('.board-title-varied');
-const boardInfoPrimary = hexBoard.querySelector('.board-info-primary');
-const boardInfoVaried = hexBoard.querySelector('.board-info-varied');
 const huHexContainer = document.getElementById('hu-hexagram');
 const boardGanZhi = document.getElementById('board-ganzhi');
 const aiAction = document.getElementById('ai-action');
@@ -215,7 +213,9 @@ const CLASH_MAP = {
     "辰": "戌", "戌": "辰", "巳": "亥", "亥": "巳"
 };
 
-// ── 十二长生（以日辰为准，阳生顺行；火土同宫长生在寅）──
+// ── 十二长生（阳生顺行；火土同宫长生在寅）──
+// 默认不展示。点月建 / 日辰 / 本卦某爻 / 变卦的变爻，即以该项地支为坐标，
+// 其余各爻用自己的五行在此支上取长生。
 const BRANCH_ORDER = ["子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"];
 const TWELVE_STAGES = ["长生", "沐浴", "冠带", "临官", "帝旺", "衰", "病", "死", "墓", "绝", "胎", "养"];
 const CHANG_SHENG_START = { "Metal": "巳", "Wood": "亥", "Water": "申", "Fire": "寅", "Earth": "寅" };
@@ -233,6 +233,38 @@ function getChangSheng(element, dayBranch) {
     if (!start || !dayBranch) return "";
     const offset = (BRANCH_ORDER.indexOf(dayBranch) - BRANCH_ORDER.indexOf(start) + 12) % 12;
     return TWELVE_STAGES[offset];
+}
+
+// 十二长生的主体（锚点）。null＝谁也没选中，不展示长生角标。
+// kind: 'month' | 'day' | 'primary' | 'varied'。爻锚点记下 index 与地支；
+// 月建/日辰的地支不存进来，每次现取，免得换城市或过日子后读到旧值。
+let csAnchor = null;
+// 最近一次本卦/变卦爻表的渲染入参，切换主体时照原样重画一遍
+let lastBoardArgs = null;
+
+function csAnchorBranch() {
+    if (!csAnchor) return "";
+    if (csAnchor.kind === 'month') return currentMonthBranch;
+    if (csAnchor.kind === 'day') return currentDayBranch;
+    return csAnchor.branch;
+}
+
+function isCsAnchor(kind, index) {
+    return !!csAnchor && csAnchor.kind === kind && csAnchor.index === index;
+}
+
+// 单选。再点同一项即取消，回到默认不展示
+function setCsAnchor(next) {
+    if (next && isCsAnchor(next.kind, next.index)) next = null;
+    csAnchor = next;
+    renderBoardGanZhi();
+    if (lastBoardArgs) renderBoard(hexBoard, lastBoardArgs);
+}
+
+function csAnchorFromEl(el) {
+    const kind = el.dataset.csKind;
+    if (kind === 'month' || kind === 'day') return { kind };
+    return { kind, index: Number(el.dataset.csIndex), branch: el.dataset.csBranch };
 }
 
 // ── 月令旺衰（以月建五行为准）──
@@ -262,36 +294,58 @@ let currentGanZhiText = "";
 let currentDayDate = "";
 
 // 卦象上方的月建/日辰对照条。只填内容，显隐跟随卦盘。
-// 旬空一项可点开日历，查换旬与出空填实之日
+// 旬空一项可点开日历，查换旬与出空填实之日；
+// 月建、日辰两项点中即作十二长生的主体
 function renderBoardGanZhi() {
     if (!boardGanZhi) return;
     const items = [
-        ['月建', currentMonthGanZhi || currentMonthBranch],
-        ['日辰', currentDayGanZhi || currentDayBranch],
-        ['旬空', currentXunKong]
+        ['月建', currentMonthGanZhi || currentMonthBranch, 'month'],
+        ['日辰', currentDayGanZhi || currentDayBranch, 'day'],
+        ['旬空', currentXunKong, null]
     ].filter(([, v]) => v);
     boardGanZhi.innerHTML = items
-        .map(([k, v]) => {
-            const attrs = k === '旬空'
-                ? ' bgz-clickable" role="button" tabindex="0" title="查看旬空日历"'
-                : '"';
-            return `<span class="bgz-item${attrs}><em>${k}</em>${tintGanZhi(v)}</span>`;
+        .map(([k, v, csKind]) => {
+            const cls = csKind
+                ? `bgz-clickable cs-clickable${isCsAnchor(csKind) ? ' cs-anchor' : ''}`
+                : 'bgz-clickable bgz-xunkong';
+            const attrs = csKind
+                ? ` data-cs-kind="${csKind}" title="以${k}为主体看十二长生"`
+                : ' title="查看旬空日历"';
+            return `<span class="bgz-item ${cls}" role="button" tabindex="0"${attrs}><em>${k}</em>${tintGanZhi(v)}</span>`;
         })
         .join('');
 }
 
-// 事件委托：对照条内容每次刷新都会重建，绑在容器上避免重复挂监听
-if (boardGanZhi) {
-    boardGanZhi.addEventListener('click', (e) => {
-        if (e.target.closest('.bgz-clickable')) openXunKongCalendar(currentDayDate);
-    });
-    boardGanZhi.addEventListener('keydown', (e) => {
-        if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.bgz-clickable')) {
-            e.preventDefault();
-            openXunKongCalendar(currentDayDate);
-        }
-    });
+// 事件委托：对照条与爻表每次刷新都会重建，绑在容器上避免重复挂监听
+const CLICKABLE_SELECTOR = '.bgz-clickable, .cs-clickable, .hex-name-clickable';
+
+function activateClickable(el) {
+    if (el.classList.contains('bgz-xunkong')) openXunKongCalendar(currentDayDate);
+    else if (el.classList.contains('hex-name-clickable')) showHexDetailModal(el.dataset.hexCode);
+    else setCsAnchor(csAnchorFromEl(el));
 }
+
+[boardGanZhi, hexBoard, huHexContainer].filter(Boolean).forEach(container => {
+    container.addEventListener('click', (e) => {
+        const el = e.target.closest(CLICKABLE_SELECTOR);
+        if (el && container.contains(el)) activateClickable(el);
+    });
+    container.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const el = e.target.closest(CLICKABLE_SELECTOR);
+        if (!el || !container.contains(el)) return;
+        e.preventDefault();
+        activateClickable(el);
+    });
+});
+
+// Esc 退出长生主体。两个弹窗自带 Esc 关闭，开着时让给它们
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !csAnchor) return;
+    const openModal = ['takashima-modal', 'xunkong-modal']
+        .some(id => document.getElementById(id)?.style.display === 'block');
+    if (!openModal) setCsAnchor(null);
+});
 
 document.addEventListener('DOMContentLoaded', () => {
     initCitySelector();
@@ -340,6 +394,8 @@ manualInputPanel.addEventListener('change', (e) => {
 
 window.startCasting = () => {
     castingStep = 0;
+    csAnchor = null;
+    lastBoardArgs = null;
     refreshDate();
     divination.reset();
     resetManualPanel();
@@ -348,16 +404,11 @@ window.startCasting = () => {
     hexBoard.classList.add('no-varied');
     hexBoard.classList.remove('has-hidden');
     boardLines.innerHTML = '';
-    boardInfoPrimary.innerHTML = '';
-    boardInfoVaried.innerHTML = '';
-    [boardTitlePrimary, boardTitleVaried].forEach(t => {
-        t.querySelector('.hexagram-name').textContent = '';
-        t.querySelector('.hexagram-palace').textContent = '';
-    });
+    [boardTitlePrimary, boardTitleVaried].forEach(clearBoardTitle);
     aiAction.style.display = 'none';
     huHexContainer.style.display = 'none';
     huHexContainer.querySelector('.board-lines').innerHTML = '';
-    huHexContainer.querySelector('.board-info-primary').innerHTML = '';
+    clearBoardTitle(huHexContainer.querySelector('.board-title-primary'));
 
     castingBtn.innerText = castingButtonText[0];
     castingBtn.disabled = false;
@@ -668,47 +719,34 @@ function renderResult(castResult) {
     const variedName = variedChart ? variedChart.name : null;
 
     // 本卦与变卦共用一张爻表，逐爻同行对齐
-    renderBoard(hexBoard, {
+    lastBoardArgs = {
         primaryChart,
         primaryLines: hexs.primary,
         rawLines: hexs.raw,
         variedChart,
         variedLines: hexs.varied
-    });
-    setBoardTitle(boardTitlePrimary, primaryChart);
+    };
+    renderBoard(hexBoard, lastBoardArgs);
+    setBoardTitle(boardTitlePrimary, primaryChart, primaryBinary);
     renderBoardGanZhi();
     boardGanZhi.style.display = 'flex';
     hexBoard.style.display = 'block';
 
-    // 高岛易断取用爻：无动爻取卦辞，单动取该爻，多动另有取法
-    const variedBinary = hexs.varied ? hexs.varied.join('') : "";
-    const focal = takashima.calculateFocalElement(hexs.raw, primaryBinary, variedBinary);
-    addTakashimaButton(boardInfoPrimary, focal.hexCode, focal.index, focal.description);
-    addStudyLink(boardInfoPrimary, primaryBinary, primaryChart.name);
     addAiButton(aiAction);
     aiAction.style.display = 'block';
 
     if (variedChart) {
-        setBoardTitle(boardTitleVaried, variedChart);
-        const variedBinaryCode = hexs.varied.join('');
-        addTakashimaButton(boardInfoVaried, variedBinaryCode, null, "变卦卦辞");
-        addStudyLink(boardInfoVaried, variedBinaryCode, variedName);
+        setBoardTitle(boardTitleVaried, variedChart, hexs.varied.join(''));
 
         // 互卦：有动爻时由本卦内四爻互联生成
         const huLines = divination.huGua(hexs.primary);
         const huChart = divination.chart(huLines, currentDayStem);
         huHexContainer.style.display = 'block';
-        renderBoard(huHexContainer, { primaryChart: huChart, primaryLines: huLines, rawLines: null });
-        setBoardTitle(huHexContainer.querySelector('.board-title-primary'), huChart);
-        const huInfo = huHexContainer.querySelector('.board-info-primary');
-        const huBinaryCode = huLines.join('');
-        addTakashimaButton(huInfo, huBinaryCode, null, "互卦卦辞");
-        addStudyLink(huInfo, huBinaryCode, huChart.name);
+        renderBoard(huHexContainer, { primaryChart: huChart, primaryLines: huLines, rawLines: null, interactive: false });
+        setBoardTitle(huHexContainer.querySelector('.board-title-primary'), huChart, huLines.join(''));
     } else {
-        // 无动爻：清掉上一卦可能残留的变卦标题与按钮
-        boardTitleVaried.querySelector('.hexagram-name').textContent = '';
-        boardTitleVaried.querySelector('.hexagram-palace').textContent = '';
-        boardInfoVaried.innerHTML = '';
+        // 无动爻：清掉上一卦可能残留的变卦标题
+        clearBoardTitle(boardTitleVaried);
         huHexContainer.style.display = 'none';
     }
 
@@ -719,15 +757,33 @@ function renderResult(castResult) {
 }
 
 // 卦名 + 宫位世应，写入表头对应的一栏
-function setBoardTitle(titleEl, chartData) {
+// 卦名兼作卦辞入口：点开的弹框里就有卦辞、总注、总断与六爻爻辞全文
+function setBoardTitle(titleEl, chartData, binaryCode) {
     const pName = PALACE_CN[chartData.palace.palace] || chartData.palace.palace;
     const genText = chartData.palace.generation === 6 ? "六冲" :
         (chartData.palace.generation === "YouHun" ? "游魂" :
             (chartData.palace.generation === "GuiHun" ? "归魂" :
                 chartData.palace.generation + "世"));
-    titleEl.querySelector('.hexagram-name').textContent = chartData.name;
+    const nameEl = titleEl.querySelector('.hexagram-name');
+    nameEl.textContent = chartData.name;
+    nameEl.classList.add('hex-name-clickable');
+    nameEl.setAttribute('role', 'button');
+    nameEl.setAttribute('tabindex', '0');
+    nameEl.title = `${chartData.name}卦辞全文`;
+    nameEl.dataset.hexCode = binaryCode || '';
     titleEl.querySelector('.hexagram-palace').textContent =
         `${pName}宫${ELEMENT_CN[PALACE_ELEMENTS[chartData.palace.palace]]} - ${genText}`;
+}
+
+function clearBoardTitle(titleEl) {
+    const nameEl = titleEl.querySelector('.hexagram-name');
+    nameEl.textContent = '';
+    nameEl.classList.remove('hex-name-clickable');
+    nameEl.removeAttribute('role');
+    nameEl.removeAttribute('tabindex');
+    nameEl.removeAttribute('title');
+    delete nameEl.dataset.hexCode;
+    titleEl.querySelector('.hexagram-palace').textContent = '';
 }
 
 // 爻符：老阳 O、老阴 X（动爻），少阳 .、少阴 ..（静爻）
@@ -776,13 +832,17 @@ function branchStateText(branch, element, isDynamic) {
     return text;
 }
 
-// 纳甲三角标：上沿=十二长生（日辰），下沿=旬空 / 日辰冲爻（冲散·暗动·日破）/ 月破
-function buildBranchTags(element, branchText, isDynamic) {
+// 纳甲三角标：上沿=十二长生（相对当前主体，没选主体时不出），
+//             下沿=旬空 / 日辰冲爻（冲散·暗动·日破）/ 月破
+function buildBranchTags(element, branchText, isDynamic, csKind, index) {
     let html = '';
 
-    const changSheng = getChangSheng(element, currentDayBranch);
-    if (changSheng) {
-        html += `<span class="bb-tag bb-cs ${STAGE_CLASS[changSheng] || 'tag-cs-flat'}">${changSheng}</span>`;
+    // csKind 为空＝该盘不参与长生（互卦）；主体自己那一格也不挂角标
+    if (csAnchor && csKind && !isCsAnchor(csKind, index)) {
+        const changSheng = getChangSheng(element, csAnchorBranch());
+        if (changSheng) {
+            html += `<span class="bb-tag bb-cs ${STAGE_CLASS[changSheng] || 'tag-cs-flat'}">${changSheng}</span>`;
+        }
     }
 
     // 旬空与日/月破挂在下沿，同一条 flex 里横排，避免互相压盖
@@ -808,14 +868,20 @@ function buildBranchTags(element, branchText, isDynamic) {
 
 // 六亲 / 纳甲 / 爻符 (/ 世应) 一格，本卦与变卦共用。
 // showTags：变卦只有动爻变出的那一爻参与生克，静爻位不挂角标。
-function buildGuaCell(chartData, index, symbol, isMoving, withShiYing, showTags, isDynamic) {
+// csKind：非空则该纳甲格可点选为十二长生的主体（互卦传 null，不参与）。
+function buildGuaCell(chartData, index, symbol, isMoving, withShiYing, showTags, isDynamic, csKind) {
     const relText = REL_CN[chartData.relations[index]] || '';
     const branchText = BRANCH_CN[chartData.branches[index]] || '';
     const elText = ELEMENT_CN[chartData.elements[index]] || '';
-    const tags = showTags ? buildBranchTags(chartData.elements[index], branchText, isDynamic) : '';
+    const tags = showTags ? buildBranchTags(chartData.elements[index], branchText, isDynamic, csKind, index) : '';
+    const csCls = csKind ? ` cs-clickable${isCsAnchor(csKind, index) ? ' cs-anchor' : ''}` : '';
+    const csAttrs = csKind
+        ? ` role="button" tabindex="0" data-cs-kind="${csKind}" data-cs-index="${index}"` +
+          ` data-cs-branch="${branchText}" title="以此爻为主体看十二长生"`
+        : '';
 
     let html = `<span class="bc-rel">${relText}</span>` +
-        `<span class="bc-branch wx-${chartData.elements[index]}">${branchText}${elText}${tags}</span>` +
+        `<span class="bc-branch wx-${chartData.elements[index]}${csCls}"${csAttrs}>${branchText}${elText}${tags}</span>` +
         `<span class="bc-sym${isMoving ? ' moving' : ''}${isDotSymbol(symbol) ? ' bc-sym-dot' : ''}">${symbol}</span>`;
 
     if (withShiYing) {
@@ -827,7 +893,7 @@ function buildGuaCell(chartData, index, symbol, isMoving, withShiYing, showTags,
 }
 
 // 渲染一张爻表。variedChart 为空时只有本卦一栏（起卦中 / 互卦 / 无动爻）
-function renderBoard(boardEl, { primaryChart, primaryLines, rawLines, variedChart, variedLines }) {
+function renderBoard(boardEl, { primaryChart, primaryLines, rawLines, variedChart, variedLines, interactive = true }) {
     const linesEl = boardEl.querySelector('.board-lines');
     linesEl.innerHTML = '';
 
@@ -853,12 +919,14 @@ function renderBoard(boardEl, { primaryChart, primaryLines, rawLines, variedChar
         }
 
         html += `<div class="bc bc-gua bc-primary">` +
-            buildGuaCell(primaryChart, index, getLineSymbol(val, raw), isMoving, true, true, isMoving) +
+            buildGuaCell(primaryChart, index, getLineSymbol(val, raw), isMoving, true, true, isMoving,
+                interactive ? 'primary' : null) +
             `</div>`;
 
         if (variedChart) {
             html += `<div class="bc bc-gua bc-varied">` +
-                buildGuaCell(variedChart, index, getLineSymbol(variedLines[index], null), false, false, isMoving, true) +
+                buildGuaCell(variedChart, index, getLineSymbol(variedLines[index], null), false, false, isMoving, true,
+                    interactive && isMoving ? 'varied' : null) +
                 `</div>`;
         }
 
@@ -894,22 +962,6 @@ modal.addEventListener('click', function (event) {
     }
 });
 
-
-async function showTakashimaModal(binaryCode, movingLineIndex) {
-    modalTitle.innerText = "加载中...";
-    modalBody.innerHTML = "正在获取高岛易断解释，请稍候...";
-    modal.style.display = "block";
-
-    const result = await takashima.getExplanation(binaryCode, movingLineIndex);
-
-    if (result.error) {
-        modalTitle.innerText = result.title;
-        modalBody.innerHTML = result.error;
-        return;
-    }
-
-    renderTakashimaContent(result);
-}
 
 let mainSectionIdCounter = 0;
 
@@ -948,27 +1000,6 @@ function buildModalNav(bodyElement) {
         nav.appendChild(link);
     });
     bodyElement.insertBefore(nav, bodyElement.firstChild);
-}
-
-function renderTakashimaContent(result) {
-    mainSectionIdCounter = 0;
-    modalTitle.innerText = result.title;
-
-    let bodyHtml = '';
-
-    bodyHtml += sectionHtml('卦辞', result.guaci, result.modern_guaci, 'modal-classical-text');
-    bodyHtml += sectionHtml('总注', result.general_text, result.modern_general_text, 'modal-modern-text');
-
-    if (result.lineText !== undefined) {
-        bodyHtml += sectionHtml('爻辞', result.lineText, result.modern_lineText, 'modal-classical-text');
-    }
-
-    bodyHtml += sectionHtml('高岛易断', result.takashima, result.modern_takashima, 'modal-takashima-text');
-
-    modalBody.innerHTML = bodyHtml;
-
-    buildModalNav(modalBody);
-    bindSectionToggles(modalBody);
 }
 
 // 原文 / 译文互切
@@ -1081,30 +1112,6 @@ function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
     return div.innerHTML.replace(/\n/g, '<br>');
-}
-
-// Add button to page dynamically or existing container
-function addTakashimaButton(container, binaryCode, movingLineIndex, description) {
-    // Check if button already exists to avoid duplicates if re-rendering
-    let btn = container.querySelector('.takashima-btn');
-    if (!btn) {
-        btn = document.createElement('button');
-        btn.className = 'takashima-btn';
-        btn.style.marginTop = '10px';
-        btn.style.fontSize = '14px';
-        btn.style.padding = '5px 10px';
-        btn.style.backgroundColor = '#666'; // Distinct from main action
-        container.appendChild(btn);
-    }
-
-    // Update text
-    btn.innerText = "爻辞";
-    btn.title = description ? `高岛易断 · ${description}` : "高岛易断";
-
-    // Update click handler with current context
-    btn.onclick = () => {
-        showTakashimaModal(binaryCode, movingLineIndex);
-    };
 }
 
 // ── AI Interpret ──
@@ -1369,25 +1376,6 @@ aiRetryBtn.addEventListener('click', () => {
     }
     startAiInterpret(q);
 });
-
-function addStudyLink(container, binaryCode, hexName) {
-    let btn = container.querySelector('.guaci-btn');
-    if (!btn) {
-        btn = document.createElement('button');
-        btn.className = 'guaci-btn';
-        btn.type = 'button';
-        btn.textContent = '卦辞';
-        container.appendChild(btn);
-    }
-    const hexId = takashima.indexMap ? takashima.indexMap[binaryCode] : null;
-    if (hexId) {
-        btn.title = `${hexName || '卦象'}完整解释`;
-        btn.onclick = () => showHexDetailModal(binaryCode);
-        btn.style.display = '';
-    } else {
-        btn.style.display = 'none';
-    }
-}
 
 // ── History (localStorage) ──
 const HISTORY_KEY = 'hexagram_history';
