@@ -1,5 +1,5 @@
 import { Divination } from './core/divination.js';
-import { PALACE_ELEMENTS, BRANCH_ELEMENTS, BRANCH_CN, GANZHI_ELEMENT, tintGanZhi } from './data/constants.js';
+import { PALACE_ELEMENTS, BRANCH_ELEMENTS, BRANCH_CN, GANZHI_ELEMENT, CHONG_HE_GUA, tintGanZhi } from './data/constants.js';
 import { Solar } from 'lunar-javascript';
 import { Takashima } from './modules/takashima.js';
 import { openXunKongCalendar } from './modules/xunkong-calendar.js';
@@ -876,14 +876,21 @@ function renderResult(castResult) {
     }
 }
 
+// 世位（几世／游魂／归魂）+ 六冲/六合。
+// 六冲六合是卦自身的属性（见 CHONG_HE_GUA），跟世位无关：
+// 八纯卦恰好既是六世又是六冲，但无妄、大壮是四世的六冲卦，旅、节、贲、豫等是一世的六合卦。
+function generationText(generation, binaryCode) {
+    const shiText = generation === "YouHun" ? "游魂" :
+        (generation === "GuiHun" ? "归魂" : generation + "世");
+    const chongHe = CHONG_HE_GUA[binaryCode];
+    return chongHe ? `${shiText} · ${chongHe}` : shiText;
+}
+
 // 卦名 + 宫位世应，写入表头对应的一栏
 // 卦名兼作卦辞入口：点开的弹框里就有卦辞、总注、总断与六爻爻辞全文
 function setBoardTitle(titleEl, chartData, binaryCode) {
     const pName = PALACE_CN[chartData.palace.palace] || chartData.palace.palace;
-    const genText = chartData.palace.generation === 6 ? "六冲" :
-        (chartData.palace.generation === "YouHun" ? "游魂" :
-            (chartData.palace.generation === "GuiHun" ? "归魂" :
-                chartData.palace.generation + "世"));
+    const genText = generationText(chartData.palace.generation, binaryCode);
     const nameEl = titleEl.querySelector('.hexagram-name');
     nameEl.textContent = chartData.name;
     nameEl.classList.add('hex-name-clickable');
@@ -1265,10 +1272,7 @@ function collectHexagramInfo() {
 
     const pName = PALACE_CN[primaryChart.palace.palace] || primaryChart.palace.palace;
     const palaceEl = ELEMENT_CN[PALACE_ELEMENTS[primaryChart.palace.palace]] || '';
-    const genText = primaryChart.palace.generation === 6 ? "六冲" :
-        (primaryChart.palace.generation === "YouHun" ? "游魂" :
-            (primaryChart.palace.generation === "GuiHun" ? "归魂" :
-                primaryChart.palace.generation + "世"));
+    const genText = generationText(primaryChart.palace.generation, hexs.primary.join(''));
 
     let info = `本卦：${primaryChart.name}（${pName}宫${palaceEl} ${genText}）\n`;
     info += `世爻：第${primaryChart.palace.shi}爻  应爻：第${primaryChart.palace.ying}爻\n`;
@@ -1302,7 +1306,8 @@ function collectHexagramInfo() {
 
     if (hexs.varied) {
         const variedChart = divination.chart(hexs.varied, currentDayStem);
-        info += `\n变卦：${variedChart.name}\n`;
+        const variedChongHe = CHONG_HE_GUA[hexs.varied.join('')];
+        info += `\n变卦：${variedChart.name}${variedChongHe ? `（${variedChongHe}）` : ''}\n`;
 
         // 变爻（动爻变出的那一爻）才参与生克，逐条列出
         for (let i = 0; i < 6; i++) {
