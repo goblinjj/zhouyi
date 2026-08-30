@@ -257,7 +257,7 @@ h1 {
     background: rgba(74, 101, 114, 0.08);
 }
 
-/* 十二长生（相对选中的主体）：用实心底色，与描边式的旺衰/空破标签区分开 */
+/* 十二长生（相对选中的参照地支）：用实心底色，与描边式的旺衰/空破标签区分开 */
 .tag-cs-good,
 .tag-cs-bad,
 .tag-cs-flat {
@@ -372,7 +372,7 @@ button:disabled {
 /* 干支值由 .wx-* 逐字着色，此处只保留未识别字符的兜底墨色 */
 
 /* 旬空整项可点开日历；月建/日辰则拆成两个点击区：
-   「月建」「日辰」二字换干支（.bgz-edit），后面的干支点选长生主体（.bgz-gz） */
+   「月建」「日辰」二字换干支（.bgz-edit），后面的干支点选长生参照位（.bgz-gz） */
 .bgz-item.bgz-clickable,
 .bgz-gz.bgz-clickable {
     cursor: pointer;
@@ -411,7 +411,7 @@ button:disabled {
     font-size: 0.9em;
 }
 
-/* 当前选中的十二长生主体：对照条项与纳甲格共用这身金色高亮 */
+/* 当前选中的十二长生参照位：对照条项与纳甲格共用这身金色高亮 */
 .bgz-gz.cs-anchor,
 .bc-branch.cs-anchor {
     background: rgba(184, 134, 11, 0.14);
@@ -665,7 +665,7 @@ button:disabled {
     position: relative;
 }
 
-/* 本卦六爻与变卦的变爻可点选为十二长生的主体 */
+/* 本卦六爻与变卦的变爻可点选为十二长生的参照位 */
 .bc-branch.cs-clickable {
     cursor: pointer;
     border-radius: 2px;
