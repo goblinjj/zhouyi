@@ -1,4 +1,4 @@
-import { Divination } from './core/divination.js';
+import { Divination, detectFuFanYin } from './core/divination.js';
 import { PALACE_ELEMENTS, BRANCH_ELEMENTS, BRANCH_CN, GANZHI_ELEMENT, CHONG_HE_GUA, tintGanZhi } from './data/constants.js';
 import { Solar } from 'lunar-javascript';
 import { Takashima } from './modules/takashima.js';
@@ -230,6 +230,7 @@ const STAGE_CLASS = {
 
 // 日辰冲爻三态各自的角标配色
 const DAY_CLASH_CLASS = { "冲散": "tag-chongsan", "暗动": "tag-andong", "日破": "tag-ripo" };
+const FU_FAN_YIN_CLASS = { "伏吟": "tag-fuyin", "反吟": "tag-fanyin" };
 
 // 取某五行落在某地支上的十二长生位
 function getChangSheng(element, branch) {
@@ -840,13 +841,17 @@ function renderResult(castResult) {
     const variedChart = hexs.varied ? divination.chart(hexs.varied, currentDayStem) : null;
     const variedName = variedChart ? variedChart.name : null;
 
+    // 伏吟 / 反吟由本卦与变卦逐爻对比得出，爻表角标与变卦标题共用同一份结果
+    const fuFanYin = detectFuFanYin(hexs.primary, hexs.varied, hexs.raw);
+
     // 本卦与变卦共用一张爻表，逐爻同行对齐
     lastBoardArgs = {
         primaryChart,
         primaryLines: hexs.primary,
         rawLines: hexs.raw,
         variedChart,
-        variedLines: hexs.varied
+        variedLines: hexs.varied,
+        fuFanYin
     };
     renderBoard(hexBoard, lastBoardArgs);
     setBoardTitle(boardTitlePrimary, primaryChart, primaryBinary);
@@ -858,7 +863,7 @@ function renderResult(castResult) {
     aiAction.style.display = 'block';
 
     if (variedChart) {
-        setBoardTitle(boardTitleVaried, variedChart, hexs.varied.join(''));
+        setBoardTitle(boardTitleVaried, variedChart, hexs.varied.join(''), fuFanYin.summary);
 
         // 互卦：有动爻时由本卦内四爻互联生成
         const huLines = divination.huGua(hexs.primary);
@@ -890,7 +895,10 @@ function generationText(generation, binaryCode) {
 
 // 卦名 + 宫位世应，写入表头对应的一栏
 // 卦名兼作卦辞入口：点开的弹框里就有卦辞、总注、总断与六爻爻辞全文
-function setBoardTitle(titleEl, chartData, binaryCode) {
+// extraTags：附加标注（目前是变卦的「内卦伏吟」「外卦反吟」），接在世位与六冲六合之后。
+// 多项之间用顿号而非「·」连，让它们在窄屏上作为一段整体折行，不会有「·」落单在行首。
+// 只有变卦栏会带标注，两栏因此可能不等高——见 .board-head 的 align-items。
+function setBoardTitle(titleEl, chartData, binaryCode, extraTags = []) {
     const pName = PALACE_CN[chartData.palace.palace] || chartData.palace.palace;
     const genText = generationText(chartData.palace.generation, binaryCode);
     const nameEl = titleEl.querySelector('.hexagram-name');
@@ -900,8 +908,10 @@ function setBoardTitle(titleEl, chartData, binaryCode) {
     nameEl.setAttribute('tabindex', '0');
     nameEl.title = `${chartData.name}卦辞全文`;
     nameEl.dataset.hexCode = binaryCode || '';
-    titleEl.querySelector('.hexagram-palace').textContent =
-        `${pName}宫${ELEMENT_CN[PALACE_ELEMENTS[chartData.palace.palace]]} - ${genText}`;
+    // 标注段整体 nowrap：变卦栏窄，否则「内外卦反吟」会在词中间断行
+    titleEl.querySelector('.hexagram-palace').innerHTML =
+        `${pName}宫${ELEMENT_CN[PALACE_ELEMENTS[chartData.palace.palace]]} - ${genText}` +
+        (extraTags.length ? ` · <span class="hex-ffy">${extraTags.join('、')}</span>` : '');
 }
 
 function clearBoardTitle(titleEl) {
@@ -962,8 +972,9 @@ function branchStateText(branch, element, isDynamic) {
 }
 
 // 纳甲三角标：上沿=十二长生（本爻五行落在参照地支上的状态，没选参照位时不出），
-//             下沿=旬空 / 日辰冲爻（冲散·暗动·日破）/ 月破
-function buildBranchTags(element, branchText, isDynamic, csKind, index) {
+//             下沿=伏吟/反吟 + 旬空 / 日辰冲爻（冲散·暗动·日破）/ 月破
+// fuFanYinKind：该爻的伏吟/反吟，只在变卦栏传入——它描述的是本爻变出之支与本爻的关系
+function buildBranchTags(element, branchText, isDynamic, csKind, index, fuFanYinKind) {
     let html = '';
 
     // csKind 为空＝该盘不参与长生（互卦）；参照位自己那一格也不挂角标
@@ -974,9 +985,12 @@ function buildBranchTags(element, branchText, isDynamic, csKind, index) {
         }
     }
 
-    // 旬空与日/月破挂在下沿，同一条 flex 里横排，避免互相压盖
+    // 伏吟反吟、旬空与日/月破挂在下沿，同一条 flex 里横排，避免互相压盖
     let bottom = '';
     const { isKong, dayClash, isYuePo } = judgeBranchState(branchText, element, isDynamic);
+    if (fuFanYinKind) {
+        bottom += `<span class="bb-tag ${FU_FAN_YIN_CLASS[fuFanYinKind]}">${fuFanYinKind}</span>`;
+    }
     if (isKong) {
         bottom += '<span class="bb-tag tag-kong">空</span>';
     }
@@ -998,11 +1012,12 @@ function buildBranchTags(element, branchText, isDynamic, csKind, index) {
 // 六亲 / 纳甲 / 爻符 (/ 世应) 一格，本卦与变卦共用。
 // showTags：变卦只有动爻变出的那一爻参与生克，静爻位不挂角标。
 // csKind：非空则该纳甲格可点选为十二长生的参照位（取其地支；互卦传 null，不参与）。
-function buildGuaCell(chartData, index, symbol, isMoving, withShiYing, showTags, isDynamic, csKind) {
+// fuFanYinKind：该爻的伏吟/反吟，只由变卦栏传入。
+function buildGuaCell(chartData, index, symbol, isMoving, withShiYing, showTags, isDynamic, csKind, fuFanYinKind) {
     const relText = REL_CN[chartData.relations[index]] || '';
     const branchText = BRANCH_CN[chartData.branches[index]] || '';
     const elText = ELEMENT_CN[chartData.elements[index]] || '';
-    const tags = showTags ? buildBranchTags(chartData.elements[index], branchText, isDynamic, csKind, index) : '';
+    const tags = showTags ? buildBranchTags(chartData.elements[index], branchText, isDynamic, csKind, index, fuFanYinKind) : '';
     const csCls = csKind ? ` cs-clickable${isCsAnchor(csKind, index) ? ' cs-anchor' : ''}` : '';
     const csAttrs = csKind
         ? ` role="button" tabindex="0" data-cs-kind="${csKind}" data-cs-index="${index}"` +
@@ -1022,7 +1037,7 @@ function buildGuaCell(chartData, index, symbol, isMoving, withShiYing, showTags,
 }
 
 // 渲染一张爻表。variedChart 为空时只有本卦一栏（起卦中 / 互卦 / 无动爻）
-function renderBoard(boardEl, { primaryChart, primaryLines, rawLines, variedChart, variedLines, interactive = true }) {
+function renderBoard(boardEl, { primaryChart, primaryLines, rawLines, variedChart, variedLines, fuFanYin, interactive = true }) {
     const linesEl = boardEl.querySelector('.board-lines');
     linesEl.innerHTML = '';
 
@@ -1055,7 +1070,7 @@ function renderBoard(boardEl, { primaryChart, primaryLines, rawLines, variedChar
         if (variedChart) {
             html += `<div class="bc bc-gua bc-varied">` +
                 buildGuaCell(variedChart, index, getLineSymbol(variedLines[index], null), false, false, isMoving, true,
-                    interactive && isMoving ? 'varied' : null) +
+                    interactive && isMoving ? 'varied' : null, fuFanYin?.perLine[index]) +
                 `</div>`;
         }
 
@@ -1287,7 +1302,7 @@ function collectHexagramInfo() {
 
     const lineNames = ["初爻", "二爻", "三爻", "四爻", "五爻", "上爻"];
     info += `六爻详情（从初爻到上爻；方括号标注世应、动爻、旬空、月破，日辰冲爻的三态（冲散/暗动/日破），` +
-        `以及本爻五行按五行长生（水土同宫长生在申，顺行）落在日支上的十二长生）：\n`;
+        `以及本爻五行按五行长生（水土同宫长生在申，顺行）落在日支上的十二长生；伏吟/反吟标在下方变爻处）：\n`;
     info += `　　日辰冲爻取象：动爻或变爻被日辰冲＝冲散（其力涣散、事难聚合）；静爻得月令旺相而被日辰冲＝暗动（暗中发动、力仍在）；静爻月令休囚死而被日辰冲＝日破（真破，主落空）。\n`;
 
     for (let i = 0; i < 6; i++) {
@@ -1309,7 +1324,14 @@ function collectHexagramInfo() {
     if (hexs.varied) {
         const variedChart = divination.chart(hexs.varied, currentDayStem);
         const variedChongHe = CHONG_HE_GUA[hexs.varied.join('')];
-        info += `\n变卦：${variedChart.name}${variedChongHe ? `（${variedChongHe}）` : ''}\n`;
+        const { perLine: ffyLines, summary: ffySummary } = detectFuFanYin(hexs.primary, hexs.varied, hexs.raw);
+        info += `\n变卦：${variedChart.name}${variedChongHe ? `（${variedChongHe}）` : ''}` +
+            `${ffySummary.length ? ` [${ffySummary.join('、')}]` : ''}\n`;
+        if (ffySummary.length) {
+            info += `　　伏吟＝相邻两动爻变出之支与本爻相同（内卦或外卦乾震互变），主事体停滞不前、忧思呻吟、` +
+                `久拖难动；反吟＝相邻两动爻变出之支与本爻相冲（内卦或外卦坤巽互变），主反复颠倒、` +
+                `成而复败、去而复来。内卦应己身近事，外卦应他人远事。\n`;
+        }
 
         // 变爻（动爻变出的那一爻）才参与生克，逐条列出
         for (let i = 0; i < 6; i++) {
@@ -1318,7 +1340,8 @@ function collectHexagramInfo() {
             const branch = BRANCH_CN[variedChart.branches[i]] || '';
             const element = ELEMENT_CN[variedChart.elements[i]] || '';
             const cs = getChangSheng(variedChart.elements[i], currentDayBranch);
-            info += `  ${lineNames[i]}变出：${rel} ${branch}${element}${branchStateText(branch, variedChart.elements[i], true)}${cs ? ` [日辰${cs}]` : ''}\n`;
+            const ffy = ffyLines[i] ? ` [${ffyLines[i]}]` : '';
+            info += `  ${lineNames[i]}变出：${rel} ${branch}${element}${branchStateText(branch, variedChart.elements[i], true)}${ffy}${cs ? ` [日辰${cs}]` : ''}\n`;
         }
 
         // 互卦：本卦下卦取 2、3、4 爻，上卦取 3、4、5 爻

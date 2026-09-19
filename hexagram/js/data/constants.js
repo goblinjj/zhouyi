@@ -66,22 +66,28 @@ export const HEXAGRAM_NAMES = {
     "110011": "风泽中孚", "001100": "雷山小过", "101010": "水火既济", "010101": "火水未济"
 };
 
+// 地支相冲 / 六合。以 BRANCH_CN 的排列为唯一真值源，六冲六合卦与伏吟反吟共用同一判据。
+const BRANCH_AT = b => Object.keys(BRANCH_CN).indexOf(b);
+export const isBranchChong = (a, b) => Math.abs(BRANCH_AT(a) - BRANCH_AT(b)) === 6;   // 相冲：隔六位对宫
+export const isBranchHe = (a, b) => (BRANCH_AT(a) + BRANCH_AT(b)) % 12 === 1;         // 六合：子丑、寅亥、卯戌、辰酉、巳申、午未
+
+// 一卦六爻的纳甲地支（自初爻至上爻）。纳甲只取决于上下卦，故按六位二进制码取表即可。
+export function hexBranches(code) {
+    return [...NA_JIA_TABLE[code.slice(0, 3)].inner, ...NA_JIA_TABLE[code.slice(3)].outer];
+}
+
 // 六冲卦 / 六合卦：由纳甲直接推导，不手抄卦目——手抄极易错（山天大畜看着像六合，其实三对都不合）。
 // 判据是本卦初与四、二与五、三与六三对地支全冲（六冲）或全合（六合）；
 // 纳甲只取决于上下卦，所以 64 卦在模块加载时一次算完。
 // 结果：六冲十卦＝八纯卦 + 天雷无妄、雷天大壮；六合八卦＝泰否、豫复、贲旅、节困四组综卦。
 // 注意此属性由卦本身决定，与八宫世位（几世/游魂/归魂）是两回事，不能靠「六世卦＝六冲」推。
 export const CHONG_HE_GUA = (() => {
-    const order = Object.keys(BRANCH_CN);                       // 子丑寅卯…亥，唯一真值源
-    const at = b => order.indexOf(b);
-    const isChong = (a, b) => Math.abs(at(a) - at(b)) === 6;    // 相冲：隔六位对宫
-    const isHe = (a, b) => (at(a) + at(b)) % 12 === 1;          // 六合：子丑、寅亥、卯戌、辰酉、巳申、午未
     const pairs = [[0, 3], [1, 4], [2, 5]];                     // 初与四、二与五、三与六
     const map = {};
     for (const code of Object.keys(HEXAGRAM_NAMES)) {
-        const br = [...NA_JIA_TABLE[code.slice(0, 3)].inner, ...NA_JIA_TABLE[code.slice(3)].outer];
-        if (pairs.every(([i, j]) => isChong(br[i], br[j]))) map[code] = "六冲";
-        else if (pairs.every(([i, j]) => isHe(br[i], br[j]))) map[code] = "六合";
+        const br = hexBranches(code);
+        if (pairs.every(([i, j]) => isBranchChong(br[i], br[j]))) map[code] = "六冲";
+        else if (pairs.every(([i, j]) => isBranchHe(br[i], br[j]))) map[code] = "六合";
     }
     return map;
 })();

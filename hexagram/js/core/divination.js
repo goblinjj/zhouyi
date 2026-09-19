@@ -1,4 +1,47 @@
-import { PALACE_ELEMENTS, BRANCH_ELEMENTS, NA_JIA_TABLE, TRIGRAM_PALACE_MAP, HEXAGRAM_NAMES } from '../data/constants.js';
+import { PALACE_ELEMENTS, BRANCH_ELEMENTS, NA_JIA_TABLE, TRIGRAM_PALACE_MAP, HEXAGRAM_NAMES, hexBranches, isBranchChong } from '../data/constants.js';
+
+// 伏吟 / 反吟：本卦与变卦逐爻对比，取相邻两动爻为一组——两爻的变出地支都与本爻相同为伏吟，
+// 都与本爻相冲为反吟。按纳甲实算，这恰好等价于内卦或外卦发生 乾↔震（伏吟）、坤↔巽（反吟）：
+// 111↔100 与 000↔011 差的正是二、三两位，落到爻上就是内卦的二三爻、外卦的五上爻，天然相邻。
+// 逐位扫过 8×8×内外，没有「单爻同/冲而整卦不同/不冲」的情形，所以爻级与卦级判据结果一致。
+// 注意坊间常说的「震变巽为反吟」按纳甲是子丑、寅亥、辰酉三对全合（六合），并非相冲，此处不取。
+// 返回 { perLine: { 爻索引: '伏吟'|'反吟' }, summary: ['内卦伏吟', ...] }，无则 perLine 为空、summary 为空数组。
+export function detectFuFanYin(primaryLines, variedLines, rawLines) {
+    const perLine = {};
+    const summary = [];
+    if (!variedLines || !rawLines) return { perLine, summary };
+
+    const pb = hexBranches(primaryLines.join(''));
+    const vb = hexBranches(variedLines.join(''));
+    const isMoving = i => rawLines[i] === 6 || rawLines[i] === 9;
+    const kindOf = i => {
+        if (!isMoving(i)) return null;
+        if (pb[i] === vb[i]) return '伏吟';
+        if (isBranchChong(pb[i], vb[i])) return '反吟';
+        return null;
+    };
+
+    // 单个动爻不成局，必须相邻两爻同为一类
+    for (let i = 0; i < 5; i++) {
+        const a = kindOf(i);
+        if (a && a === kindOf(i + 1)) {
+            perLine[i] = a;
+            perLine[i + 1] = a;
+        }
+    }
+
+    // 内卦（初二三）、外卦（四五上）各自汇总。同半卦的两爻必然同类，故各至多一项；
+    // 两者同类时合并成「内外卦反吟」，免得标题里挂两段长标注而折行。
+    const inner = [0, 1, 2].map(i => perLine[i]).find(Boolean);
+    const outer = [3, 4, 5].map(i => perLine[i]).find(Boolean);
+    if (inner && inner === outer) summary.push('内外卦' + inner);
+    else {
+        if (inner) summary.push('内卦' + inner);
+        if (outer) summary.push('外卦' + outer);
+    }
+
+    return { perLine, summary };
+}
 
 export class Divination {
     constructor() {

@@ -224,7 +224,23 @@ h1 {
     font-weight: 600;
 }
 
-/* ── 纳甲角标配色（旬空 / 日辰冲爻三态 / 月破 / 十二长生）── */
+/* ── 纳甲角标配色（伏吟反吟 / 旬空 / 日辰冲爻三态 / 月破 / 十二长生）── */
+
+/* 伏吟与反吟是一对卦局，取冷暖相对：伏吟主停滞沉伏用墨蓝，反吟主颠倒翻覆用栗棕。
+   两色在 #f4ece1 上分别为 7.17:1 与 7.19:1，且与已占用的旬空紫、月破橙、日破赤、
+   暗动青及五行五色的 ΔE 均在 18 以上，同挂一行下沿时不会与之混淆。 */
+.tag-fuyin {
+    color: #33506b;
+    border-color: #33506b;
+    background: rgba(51, 80, 107, 0.08);
+}
+
+.tag-fanyin {
+    color: #7a3b2e;
+    border-color: #7a3b2e;
+    background: rgba(122, 59, 46, 0.08);
+}
+
 .tag-kong {
     color: #7b2d8e;
     border-color: #7b2d8e;
@@ -510,9 +526,15 @@ button:disabled {
     margin: 0 auto;
 }
 
+/* 顶部对齐：只有变卦栏会挂伏吟/反吟标注而多出一行，底对齐会把「本卦」二字压下去错开 */
 .board-head {
     margin-bottom: 10px;
-    align-items: end;
+    align-items: start;
+}
+
+/* 伏吟/反吟标注整段不断词——变卦栏窄，否则会断在「内外卦反／吟」这种位置 */
+.hex-ffy {
+    white-space: nowrap;
 }
 
 /* 表头两栏各自压在对应的爻列上方 */
