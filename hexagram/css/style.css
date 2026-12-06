@@ -1,14 +1,5 @@
 @import url('https://fonts.loli.net/css2?family=Noto+Serif+SC:wght@400;600;700&family=Ma+Shan+Zheng&display=swap');
 
-/* 自托管满文字体子集（Noto Sans Mongolian，仅含「宝泉」满文字符，约 7KB）。
-   自托管避免依赖 Google Fonts CDN，适配大陆网络环境。 */
-@font-face {
-    font-family: "Manchu Subset";
-    src: url("/hexagram/fonts/manchu.woff2") format("woff2");
-    font-display: swap;
-    unicode-range: U+1800-18AF, U+200C-200D, U+202F;
-}
-
 :root {
     --bg-color: #f4ece1;
     --bg-paper: #faf6ef;
@@ -786,144 +777,17 @@ button:disabled {
     position: absolute;
     width: 84px;
     height: 84px;
-    border-radius: 50%;
-    /* 裁掉超出圆形边界的钱文（部分设备缺满文字体会回退并溢出） */
-    overflow: hidden;
-    /* 斑驳青铜：受光高光 + 暗角包浆 + 主体棕铜 */
-    background:
-        radial-gradient(circle at 30% 26%, rgba(196, 158, 98, 0.5), rgba(196, 158, 98, 0) 45%),
-        radial-gradient(circle at 74% 78%, rgba(52, 36, 16, 0.55), rgba(52, 36, 16, 0) 50%),
-        radial-gradient(circle at 50% 48%, #886835 0%, #6d4f27 56%, #553e1c 100%);
-    border: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-family: "Noto Serif SC", serif;
-    font-weight: 700;
-    color: #3e2a08;
-    font-size: 24px;
-    box-shadow:
-        0 3px 7px rgba(35, 24, 12, 0.45),
-        /* 外廓：加宽的同色铜环凸起（高光，无边缘暗线） */
-        inset 0 0 0 9px rgba(150, 116, 66, 0.5),
-        /* 廓内缘向田面的过渡阴影，使廓更宽、更立体 */
-        inset 0 0 14px 10px rgba(45, 30, 12, 0.4);
+    /* 铜钱本身是图片（js/main.js 的 setCoinFace）；投影跟着图片的轮廓走 */
+    filter: drop-shadow(0 3px 4px rgba(35, 24, 12, 0.45));
     transition: transform 0.3s ease-out, top 0.3s ease-out, left 0.3s ease-out;
 }
 
-.coin.yin,
-.coin.yang {
-    background:
-        radial-gradient(circle at 30% 26%, rgba(196, 158, 98, 0.5), rgba(196, 158, 98, 0) 45%),
-        radial-gradient(circle at 74% 78%, rgba(52, 36, 16, 0.55), rgba(52, 36, 16, 0) 50%),
-        radial-gradient(circle at 50% 48%, #886835 0%, #6d4f27 56%, #553e1c 100%);
-    border-color: #3c2c12;
-    color: #3e2a08;
-}
-
-/* ── 真·铜钱：天圆地方（外圆内方孔）+ 内廓 + 钱文 ── */
-/* 内层裁剪面：裁到田面内圈（廓以内），压到外廓上的钱文笔画一律裁掉。
-   用 clip-path 圆形裁剪，不改变 .ch 的定位坐标。 */
-.coin-face {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    overflow: hidden;
-    clip-path: circle(41% at 50% 50%);
-}
-
-.coin-hole {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 19%;
-    height: 19%;
-    transform: translate(-50%, -50%);
-    border-radius: 1px;
-    background: var(--bg-paper);
-    box-shadow:
-        /* 穿孔内壁阴影 */
-        inset 0 1px 2px rgba(30, 20, 8, 0.7),
-        /* 内廓：方形凸起边框 */
-        0 0 0 2.5px #7a5c30,
-        0 0 0 3px rgba(40, 26, 10, 0.6),
-        /* 内廓立体：右下投影 + 左上高光 */
-        1.5px 1.5px 1.5px rgba(30, 20, 8, 0.5),
-        -0.5px -0.5px 1px rgba(226, 196, 142, 0.4);
-}
-
-.coin .ch {
-    position: absolute;
-    line-height: 1;
-    font-family: "Noto Serif SC", "Songti SC", serif;
-    font-weight: 700;
-    /* 钱文填充外廓与内廓之间的田面 */
-    font-size: 0.82em;
-    /* 浮雕铸字：左上高光 + 右下投影，模拟铜钱凸起的钱文 */
-    color: #4a3209;
-    text-shadow:
-        -0.5px -0.5px 0 rgba(255, 238, 196, 0.55),
-        0.5px 0.5px 0.5px rgba(40, 26, 6, 0.55),
-        1px 1.5px 1.5px rgba(40, 26, 6, 0.35);
+.coin-img {
+    display: block;
+    width: 100%;
+    height: 100%;
     pointer-events: none;
-}
-
-/* 以方孔边缘为锚点定位，使每字内侧紧靠方孔（孔边约在 40%/60% 处） */
-.coin .ch.t {
-    bottom: 60%;
-    top: auto;
-    left: 50%;
-    transform: translateX(-50%);
-}
-
-.coin .ch.b {
-    top: 60%;
-    bottom: auto;
-    left: 50%;
-    transform: translateX(-50%);
-}
-
-.coin .ch.l {
-    right: 60%;
-    left: auto;
-    top: 50%;
-    transform: translateY(-50%);
-}
-
-.coin .ch.r {
-    left: 60%;
-    right: auto;
-    top: 50%;
-    transform: translateY(-50%);
-}
-
-/* 背面满文：竖排书写 */
-.coin .ch.manchu {
-    writing-mode: vertical-lr;
-    font-family: "Manchu Subset", "Noto Sans Mongolian", "Mongolian Baiti", serif;
-    font-size: 0.62em;
-    font-weight: 500;
-    line-height: 0.8;
-    letter-spacing: 0;
-}
-
-/* 背面只有左右两字，向内靠拢、贴近方孔并上下居中（覆盖共用的 .l/.r） */
-.coin .ch.manchu.l {
-    right: 65%;
-    left: auto;
-    top: 50%;
-    transform: translateY(-50%);
-    font-size: 0.76em;
-}
-
-.coin .ch.manchu.r {
-    left: 65%;
-    right: auto;
-    top: 50%;
-    /* 字号(竖向)不变，仅横向拉宽，让左右撑满；从左缘向外拉宽，与方孔留出间距 */
-    transform: translateY(-50%) scaleX(1.6);
-    transform-origin: left center;
-    font-size: 0.54em;
+    user-select: none;
 }
 
 /* Coin Animation */
@@ -1733,7 +1597,6 @@ button:disabled {
     .coin {
         width: 74px;
         height: 74px;
-        font-size: 21px;
     }
 
     .modal-content {
@@ -1770,8 +1633,6 @@ button:disabled {
     .coin {
         width: 62px;
         height: 62px;
-        font-size: 18px;
-        border-width: 2px;
     }
 
     .modal-nav-link {

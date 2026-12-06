@@ -36,14 +36,23 @@ const PALACE_CN = {
 const divination = new Divination();
 const takashima = new Takashima();
 
-// 铜钱钱文：正面「乾隆通宝」（上下右左对读），背面满文「宝（左）泉（右）」宝泉局
-const COIN_FACE_FRONT = '<span class="coin-face"><span class="ch t">乾</span><span class="ch b">隆</span><span class="ch r">通</span><span class="ch l">寶</span><span class="coin-hole"></span></span>';
-const COIN_FACE_BACK = '<span class="coin-face"><span class="ch l manchu">ᠪᠣᠣ</span><span class="ch r manchu">ᠴᡳᠣᠸᠠᠨ</span><span class="coin-hole"></span></span>';
+// 铜钱图：正面「乾隆通寶」为阴，背面满文「宝泉」为阳（public/images 下两张透明底图片）
+const COIN_IMG_FRONT = import.meta.env.BASE_URL + 'images/coin-front.webp';
+const COIN_IMG_BACK = import.meta.env.BASE_URL + 'images/coin-back.webp';
+[COIN_IMG_FRONT, COIN_IMG_BACK].forEach(src => { new Image().src = src; });   // 预载，翻面时不闪
 
-// 字面（乾隆通宝）为阴，背面（满文）为阳
-// isYin=true 显示字面（乾隆通宝），false 显示背面（满文）
+// isYin=true 显示正面（乾隆通寶），false 显示背面（满文）
 function setCoinFace(coin, isYin) {
-    coin.innerHTML = isYin ? COIN_FACE_FRONT : COIN_FACE_BACK;
+    let img = coin.querySelector('img');
+    if (!img) {
+        img = document.createElement('img');
+        img.className = 'coin-img';
+        img.alt = '';
+        img.draggable = false;
+        coin.appendChild(img);
+    }
+    const src = isYin ? COIN_IMG_FRONT : COIN_IMG_BACK;
+    if (img.getAttribute('src') !== src) img.setAttribute('src', src);
 }
 
 // Initialize Takashima data
