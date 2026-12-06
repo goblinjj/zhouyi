@@ -847,7 +847,7 @@ function renderResult(castResult) {
     const primaryChart = divination.chart(hexs.primary, currentDayStem);
     const primaryBinary = hexs.primary.join('');
 
-    const variedChart = hexs.varied ? divination.chart(hexs.varied, currentDayStem) : null;
+    const variedChart = hexs.varied ? divination.chart(hexs.varied, currentDayStem, primaryChart.palace.palace) : null;   // 变卦六亲随本卦
     const variedName = variedChart ? variedChart.name : null;
 
     // 伏吟 / 反吟由本卦与变卦逐爻对比得出，爻表角标与变卦标题共用同一份结果
@@ -1331,7 +1331,7 @@ function collectHexagramInfo() {
     }
 
     if (hexs.varied) {
-        const variedChart = divination.chart(hexs.varied, currentDayStem);
+        const variedChart = divination.chart(hexs.varied, currentDayStem, primaryChart.palace.palace);
         const variedChongHe = CHONG_HE_GUA[hexs.varied.join('')];
         const { perLine: ffyLines, summary: ffySummary } = detectFuFanYin(hexs.primary, hexs.varied, hexs.raw);
         info += `\n变卦：${variedChart.name}${variedChongHe ? `（${variedChongHe}）` : ''}` +

@@ -219,9 +219,11 @@ export class Divination {
         return "Brothers"; // Fallback
     }
 
-    chart(lines, dayStem) {
+    // relPalace：六亲按哪一宫的五行论。排变卦时传本卦的宫（变卦六亲随本卦，不按变卦自己的宫）；不传就用本卦自己的宫
+    chart(lines, dayStem, relPalace) {
         const palaceInfo = this.identifyPalace(lines);
         const palaceElement = PALACE_ELEMENTS[palaceInfo.palace];
+        const relElement = relPalace ? PALACE_ELEMENTS[relPalace] : palaceElement;
 
         const lowerBin = lines.slice(0, 3).join('');
         const upperBin = lines.slice(3, 6).join('');
@@ -233,7 +235,7 @@ export class Divination {
 
         const sixRelations = allBranches.map(branch => {
             const branchEl = BRANCH_ELEMENTS[branch];
-            return this.getRelation(palaceElement, branchEl);
+            return this.getRelation(relElement, branchEl);
         });
 
         const sixBeasts = this.getSixBeasts(dayStem);
@@ -244,7 +246,7 @@ export class Divination {
         const allRelations = ["Parents", "Offspring", "Official", "Wealth", "Brothers"];
         const missingRelations = allRelations.filter(r => !presentRelations.has(r));
 
-        if (missingRelations.length > 0) {
+        if (missingRelations.length > 0 && !relPalace) {   // 伏神只看本卦
             let pureTrigramBin = Object.keys(TRIGRAM_PALACE_MAP).find(key => TRIGRAM_PALACE_MAP[key] === palaceInfo.palace);
             if (pureTrigramBin) {
                 const pureLowerStems = NA_JIA_TABLE[pureTrigramBin].inner;
